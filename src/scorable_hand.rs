@@ -5,7 +5,7 @@ use crate::{
 	KanKouToiTile,
 	NumberTile,
 	ShunLowTile, ShunTile,
-	Tile, Tile27Set, Tile34MultiSet, Tile34Set, Tile37CountedMultiSet, TsumoOrRon,
+	Tile, Tile27Set, Tile34MultiSet, Tile34Set, Tile37CountedMultiSet, Tile37MultiSet, TsumoOrRon,
 	WindTile,
 };
 use crate::hand::ToKokushiMusou;
@@ -27,7 +27,8 @@ use crate::hand::ToKokushiMusou;
 /// - There are not more of any one [`Tile`] than are present in a game.
 ///
 /// If any of these expectations are violated, the program may have undefined behavior.
-#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Copy, Ord, PartialOrd)]
+#[derive_const(Clone, Eq, PartialEq)]
 pub enum ScorableHand {
 	/// Regular hand shape containing four melds and one pair.
 	Regular(ScorableHandRegular),
@@ -54,9 +55,10 @@ pub enum ScorableHand {
 /// - There are not more of any one [`Tile`] than are present in a game.
 ///
 /// If any of these expectations are violated, the program may have undefined behavior.
-#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
-// Enforce field order to force the fields to be laid out in order so that `self.melds()` can interpret the 2..10 bytes of `self` as `[ScorableHandMeld; 4]`.
-// Also `self.melds_and_pair()` can interpret the 0..10 bytes as `[ScorableHandMeld; 5]`.
+#[derive(Copy, Ord, PartialOrd)]
+#[derive_const(Clone, Eq, PartialEq)]
+// Enforce field order to force the fields to be laid out in order so that `self.melds_simd()` can interpret the 2..10 bytes of `self` as `[ScorableHandMeld; 4]`.
+// Also `self.melds_and_pair_simd()` can interpret the 0..10 bytes as `[ScorableHandMeld; 5]`.
 #[repr(C)]
 pub struct ScorableHandRegular {
 	pub pair: ScorableHandRegularPair,
@@ -80,7 +82,8 @@ pub struct ScorableHandRegular {
 /// - There are not more of any one [`Tile`] than are present in a game.
 ///
 /// If any of these expectations are violated, the program may have undefined behavior.
-#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Copy, Ord, PartialOrd)]
+#[derive_const(Eq, PartialEq)]
 #[repr(C)]
 pub struct ScorableHandChiitoi {
 	pub pairs: [ScorableHandPair; 6],
@@ -95,21 +98,24 @@ pub struct ScorableHandChiitoi {
 /// This type expects that its fields are consistent. This means that the `duplicate` and `t14` tiles are valid for a kokushi musou hand.
 ///
 /// If any of these expectations are violated, the program may have undefined behavior.
-#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Copy, Ord, PartialOrd)]
+#[derive_const(Clone, Eq, PartialEq)]
 pub struct ScorableHandKokushiMusou {
 	pub duplicate: Tile,
 	pub t14: Tile,
 	pub tsumo_or_ron: TsumoOrRon,
 }
 
-#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Copy)]
+#[derive_const(Clone, Eq, Ord, PartialEq, PartialOrd)]
 #[repr(C, align(2))] // See comment in `ScorableHandMeld::cmp`.
 pub struct ScorableHandRegularPair {
 	pub tag: ScorableHandRegularPairTag,
 	pub inner: ScorableHandPair,
 }
 
-#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Copy)]
+#[derive_const(Clone, Eq, Ord, PartialEq, PartialOrd)]
 #[repr(u8)]
 pub enum ScorableHandRegularPairTag {
 	// Same tags as `ScorableHandMeld::Ankou` and `Menkou`, so that a pair can pretend to be an ankou or menkou for algorithms that benefit from it (`chanta_routou`).
@@ -131,7 +137,8 @@ pub enum ScorableHandRegularPairTag {
 /// This type expects that its variant data is consistent. This means that there are not more of any one [`Tile`] than are present in a game.
 ///
 /// If this expectation is violated, the program may have undefined behavior.
-#[derive(Clone, Copy)]
+#[derive(Copy)]
+#[derive_const(Clone)]
 #[repr(C, u8, align(2))] // See comment in `ScorableHandMeld::cmp`.
 pub enum ScorableHandMeld {
 	/// Closed quad formed by kan.
@@ -154,7 +161,8 @@ pub enum ScorableHandMeld {
 }
 
 /// The wait of a [`ScorableHand::Regular`].
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Copy, Debug)]
+#[derive_const(Clone, Eq, Ord, PartialEq, PartialOrd)]
 #[repr(u8)]
 pub enum ScorableHandRegularWait {
 	/// The fourth meld was already complete. One of the tiles of the [`ScorableHandRegular::pair`] was the wait.
@@ -193,7 +201,8 @@ pub enum ScorableHandRegularWait {
 /// This type expects that its variant data is consistent. This means that there are not more of any one [`Tile`] than are present in a game.
 ///
 /// If this expectation is violated, the program may have undefined behavior.
-#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Copy)]
+#[derive_const(Clone, Eq, Ord, PartialEq, PartialOrd)]
 #[repr(transparent)]
 pub struct ScorableHandPair(pub KanKouToiTile);
 
@@ -230,7 +239,8 @@ pub(crate) struct ScorableHandRegularYaku {
 }
 
 #[expect(clippy::struct_excessive_bools)]
-#[derive(Clone, Copy)]
+#[derive(Copy)]
+#[derive_const(Clone)]
 pub(crate) struct ScorableHandRegularYakuCache {
 	is_menzen: bool,
 	num_wind_yakuhai: [u8; 4],
@@ -254,7 +264,7 @@ pub(crate) struct ScorableHandChiitoiYaku {
 }
 
 impl ScorableHand {
-	pub fn set_tsumo_or_ron(&mut self, tsumo_or_ron: TsumoOrRon) {
+	pub const fn set_tsumo_or_ron(&mut self, tsumo_or_ron: TsumoOrRon) {
 		let dst = match self {
 			Self::Regular(h) => { h.set_tsumo_or_ron(tsumo_or_ron); return; },
 			Self::Chiitoi(h) => &mut h.tsumo_or_ron,
@@ -321,7 +331,7 @@ impl ScorableHandRegular {
 		Self { pair: ScorableHandRegularPair { tag: pair_tag, inner: pair }, m1, m2, m3, m4, wait }
 	}
 
-	pub fn set_tsumo_or_ron(&mut self, tsumo_or_ron: TsumoOrRon) {
+	pub const fn set_tsumo_or_ron(&mut self, tsumo_or_ron: TsumoOrRon) {
 		let d =
 			if self.wait == ScorableHandRegularWait::Tanki {
 				<*mut _>::cast::<u8>(&raw mut self.pair.tag)
@@ -334,24 +344,19 @@ impl ScorableHandRegular {
 	}
 
 	pub(crate) fn yaku(&self, round_wind: WindTile, seat_wind: WindTile, cache: &mut Option<ScorableHandRegularYakuCache>) -> ScorableHandRegularYaku {
-		let Self { pair, m1, m2, m3, m4: _, wait } = self;
+		let (ds, ts) = self.melds_and_pair_simd();
+		let offsets = Tile::offsets(ts);
+		let masks = Tile::masks::<u64, _>(offsets);
 
-		let ts = self.melds_and_pair_tiles();
-		let offsets = ts.map(|t| (t - t!(1m) as u8) >> 2);
-		let masks = offsets.map(|offset| 0b1_u64 << offset);
-
-		let meld_ds = self.melds_types();
-		let meld_is_shun = meld_ds.map(|d| d >= 4);
-		let meld_ts = self.melds_tiles();
-		let meld_offsets = meld_ts.map(|t| (t - t!(1m) as u8) >> 2);
-		let meld_tile_masks = meld_offsets.map(Tile::mask::<u64>);
-		let (meld_kan_kou_tiles_mask, meld_shun_tiles_mask) =
-			meld_ds.into_iter()
-			.zip(meld_tile_masks)
-			.fold((0, 0), |(meld_kan_kou_tiles_mask, meld_shun_tiles_mask), (d, mask)| (
-				meld_kan_kou_tiles_mask | (if d <= 3 { mask } else { 0 }),
-				meld_shun_tiles_mask | (if d >= 4 { mask } else { 0 }),
-			));
+		let meld_ds = ds.extract::<1, 4>();
+		let meld_is_menzen = core::simd::cmp::SimdPartialEq::simd_eq(meld_ds & core::simd::Simd::splat(0b1), core::simd::Simd::splat(0b0));
+		let meld_is_kan = core::simd::cmp::SimdPartialOrd::simd_le(meld_ds, core::simd::Simd::splat(1));
+		let meld_is_kan_kou = core::simd::cmp::SimdPartialOrd::simd_le(meld_ds, core::simd::Simd::splat(3));
+		let meld_is_shun = !meld_is_kan_kou;
+		let meld_offsets = offsets.extract::<1, 4>();
+		let meld_tile_masks = masks.extract::<1, 4>();
+		let meld_kan_kou_tiles_mask = core::simd::num::SimdUint::reduce_or(core::simd::Select::select(meld_is_kan_kou, meld_tile_masks, core::simd::Simd::splat(0)));
+		let meld_shun_tiles_mask = core::simd::num::SimdUint::reduce_or(core::simd::Select::select(meld_is_shun, meld_tile_masks, core::simd::Simd::splat(0)));
 
 		let pair_tile_mask = masks[0];
 
@@ -360,7 +365,8 @@ impl ScorableHandRegular {
 		let tiles_mask = kan_kou_toi_tiles_mask | meld_shun_tiles_mask;
 		let suits_mask = Tile::suits_mask(tiles_mask);
 
-		let is_tanki = *wait == ScorableHandRegularWait::Tanki;
+		let m123_is_anjun = core::simd::cmp::SimdPartialEq::simd_eq(meld_ds.extract::<0, 3>(), core::simd::Simd::splat(4));
+		let is_tanki = self.wait == ScorableHandRegularWait::Tanki;
 
 		let ScorableHandRegularYakuCache {
 			is_menzen,
@@ -375,10 +381,10 @@ impl ScorableHandRegular {
 			num_chuuren_poutou,
 			is_hyakuman_goku,
 		} = *cache.get_or_insert_with(|| {
-			// Note that `m4.m4_makes_self_fuuro()` is *not* the same as `!ScorableHandMeld::from(*m4).is_menzen()`.
-			// If `m4` was completed by ron, the former returns `true` because the hand is still closed,
-			// but the latter returns `false` because the meld itself is open.
-			let is_menzen = m1.is_menzen() & m2.is_menzen() & m3.is_menzen() & !self.m4_makes_self_fuuro();
+			// Note that `self.m4_makes_self_fuuro()` is *not* the same as `!meld_is_menzen.test(3)`.
+			// If `m4` was completed by ron, the former is `false` because the hand is still closed,
+			// but the latter is `true` because the meld itself is open.
+			let is_menzen = meld_is_menzen.extract::<0, 3>().all() & !self.m4_makes_self_fuuro();
 			let uuhonchinitsu = UuHonChinitsu::new(suits_mask);
 			ScorableHandRegularYakuCache {
 				is_menzen,
@@ -395,38 +401,35 @@ impl ScorableHandRegular {
 				},
 
 				is_dragon_yakuhai:
-					t![Wh, G, R]
-					.map(|t| meld_kan_kou_tiles_mask & Tile::mask::<u64>(Tile::offset(t)) != 0),
+					Tile::masks::<u64, _>(Tile::offsets(core::simd::Simd::from_array(t![Wh, G, R].map(|t| t as u8))))
+					.to_array()
+					.map(|mask| meld_kan_kou_tiles_mask & mask != 0),
 
-				is_shiiaru_raotai: meld_ds.iter().all(|&d| d == 0 || d & 0b1 != 0b0) && is_tanki,
+				is_shiiaru_raotai: (meld_is_kan | !meld_is_menzen).all() & is_tanki,
 
 				iisou: Iisou::new(suits_mask, kan_kou_toi_tiles_mask, meld_shun_tiles_mask),
 
-				num_kantsu: NumKantsu::new(meld_ds),
+				num_kantsu: NumKantsu::new(meld_is_kan),
 
 				suushii_sangen: SuushiiSangen::new(kan_kou_toi_tiles_mask, meld_kan_kou_tiles_mask),
 
-				is_akadora_sanshoku: is_akadora_sanshoku(&ts, &masks),
+				is_akadora_sanshoku: is_akadora_sanshoku(ts, masks),
 
 				uuhonchinitsu,
 
 				num_chuuren_poutou: 'chuuren: {
 					const JUNSEI_COUNTS: u32 = 0o311111113;
 
-					if !matches!(uuhonchinitsu, UuHonChinitsu::Chinitsu) || !is_menzen || meld_ds.into_iter().any(|d| d <= 1) { break 'chuuren 0; }
+					if !matches!(uuhonchinitsu, UuHonChinitsu::Chinitsu) || !is_menzen || meld_is_kan.any() { break 'chuuren 0; }
 
 					// suits_mask == {0b001, 0b010, 0b100} => {manzu, pinzu, souzu} => subtract {0, 9, 18}
-					let n1s = offsets.map(|offset| offset - (suits_mask >> 1) * 9);
+					let n1s = offsets - core::simd::Simd::splat((suits_mask >> 1) * 9);
 
 					let pair_n = n1s[0];
 
-					let meld_counts =
-						meld_is_shun.into_iter()
-						.zip(n1s.into_iter().skip(1))
-						.fold(0_u32, |acc, (meld_is_shun, n1)| {
-							let count = if meld_is_shun { 0o111 } else { 0o3 };
-							acc + (count << (n1 * 3))
-						});
+					let meld_counts = core::simd::Select::select(meld_is_shun, core::simd::Simd::splat(0o111), core::simd::Simd::splat(0o3));
+					let meld_count_offsets = core::simd::num::SimdUint::cast::<u32>(n1s.extract::<1, 4>()) * core::simd::Simd::splat(3);
+					let meld_counts = core::simd::num::SimdUint::reduce_sum(meld_counts << meld_count_offsets);
 					let counts = meld_counts + (0o2 << (pair_n * 3));
 
 					let extra = counts.wrapping_sub(JUNSEI_COUNTS);
@@ -441,7 +444,7 @@ impl ScorableHandRegular {
 						// RyanmenHigh => m4_n + 2,
 						// Penchan if m4_n == 0 => m4_n + 2,
 						//
-						// Micro-optimization: `match wait { ... }` generates a multi-level jump table. We can do better with arithmetic on it.
+						// Micro-optimization: `match self.wait { ... }` generates a multi-level jump table. We can do better with arithmetic on it.
 						#[expect(clippy::needless_bitwise_bool)]
 						let winning_tile_n =
 							if is_tanki {
@@ -449,10 +452,10 @@ impl ScorableHandRegular {
 							}
 							else {
 								m4_n +
-									u8::from(*wait == ScorableHandRegularWait::Kanchan) +
+									u8::from(self.wait == ScorableHandRegularWait::Kanchan) +
 									2 * u8::from(
-										(*wait == ScorableHandRegularWait::RyanmenHigh) |
-										(*wait == ScorableHandRegularWait::Penchan && m4_n == 0)
+										(self.wait == ScorableHandRegularWait::RyanmenHigh) |
+										(self.wait == ScorableHandRegularWait::Penchan && m4_n == 0)
 									)
 							};
 
@@ -466,15 +469,22 @@ impl ScorableHandRegular {
 
 				is_hyakuman_goku: suits_mask == 0b00001 && {
 					let pair_value = (offsets[0] + 1) * 2;
+					let kan_values = (meld_offsets + core::simd::Simd::splat(1)) * core::simd::Simd::splat(4);
+					let kou_values = (meld_offsets + core::simd::Simd::splat(1)) * core::simd::Simd::splat(3);
+					let shun_values = (meld_offsets + core::simd::Simd::splat(2)) * core::simd::Simd::splat(3);
+
 					let values =
-						meld_ds.into_iter()
-						.zip(meld_offsets)
-						.fold(pair_value, |acc, (d, offset)| acc + match d >> 1 {
-							0 => (offset + 1) * 4,
-							1 => (offset + 1) * 3,
-							2 => (offset + 2) * 3,
-							_ => unsafe { core::hint::unreachable_unchecked() },
-						});
+						core::simd::Select::select(
+							meld_is_kan,
+							kan_values,
+							core::simd::Select::select(
+								meld_is_kan_kou,
+								kou_values,
+								shun_values,
+							),
+						);
+					let values = pair_value + core::simd::num::SimdUint::reduce_sum(values);
+
 					values >= 100
 				},
 			}
@@ -488,18 +498,13 @@ impl ScorableHandRegular {
 				// We can do better with some comparisons on the discriminants and waits.
 				//
 				// Tested exhaustively in the `pinfu` test.
-				let [m1_d, m2_d, m3_d, _] = meld_ds;
-				#[expect(clippy::needless_bitwise_bool)]
-				{
-					// Self::Anjun == 4
-					(m1_d == 4) & (m2_d == 4) & (m3_d == 4) &
-						// Don't need to check `matches!(m4, Anjun | Minjun)`, because a `ScorableHandRegularWait::Ryanmen*` wait already implies that.
-						matches!(self.wait, ScorableHandRegularWait::RyanmenLow | ScorableHandRegularWait::RyanmenHigh) &&
-						(pair.inner.num_yakuhai(round_wind, seat_wind) == 0)
-				}
+				m123_is_anjun.all() &&
+					// Don't need to check `matches!(m4, Anjun | Minjun)`, because a `ScorableHandRegularWait::Ryanmen*` wait already implies that.
+					matches!(self.wait, ScorableHandRegularWait::RyanmenLow | ScorableHandRegularWait::RyanmenHigh) &&
+					(self.pair.inner.num_yakuhai(round_wind, seat_wind) == 0)
 			},
 
-			peikou_isshoku_jun: PeikouIsshokuJun::new(meld_ds, meld_offsets, is_menzen),
+			peikou_isshoku_jun: PeikouIsshokuJun::new(meld_is_shun, meld_offsets, is_menzen),
 
 			chanta_routou: {
 				const SHUN_TERMINALS: Tile34Set = t34set![1m, 7m, 1p, 7p, 1s, 7s];
@@ -523,9 +528,9 @@ impl ScorableHandRegular {
 
 			ittsuukansen: IttsuuKanSen::new(kan_kou_toi_tiles_mask, meld_shun_tiles_mask, is_menzen),
 
-			is_toitoi: meld_ds.iter().all(|&d| d <= 3),
+			is_toitoi: meld_is_kan_kou.all(),
 
-			num_ankou: NumAnkou::new(meld_ds, is_tanki),
+			num_ankou: NumAnkou::new(meld_is_kan_kou, meld_is_menzen, is_tanki),
 
 			is_sanshoku_doukou: is_sanshoku(meld_kan_kou_tiles_mask & !Tile34Set::HONORS.present),
 
@@ -550,26 +555,27 @@ impl ScorableHandRegular {
 		unsafe { &*<*const ScorableHandRegular>::cast::<[ScorableHandMeld; 4]>(ms) }
 	}
 
-	const fn melds_types(&self) -> [u8; 4] {
+	pub(crate) fn melds_simd(&self) -> (core::simd::Simd<u8, 4>, core::simd::Simd<u8, 4>) {
 		let this = unsafe { &*<*const Self>::cast::<[u8; 10]>(self) };
-		[this[2], this[4], this[6], this[8]]
+		let this = core::simd::Simd::<_, 8>::from_slice(&this[2..]);
+		let ds = core::simd::simd_swizzle!(this, [0, 2, 4, 6]);
+		let ts = core::simd::simd_swizzle!(this, [1, 3, 5, 7]);
+		(ds, ts)
 	}
 
-	const fn melds_tiles(&self) -> [u8; 4] {
+	fn melds_and_pair_simd(&self) -> (core::simd::Simd<u8, 5>, core::simd::Simd<u8, 5>) {
 		let this = unsafe { &*<*const Self>::cast::<[u8; 10]>(self) };
-		[this[3], this[5], this[7], this[9]]
-	}
-
-	const fn melds_and_pair_tiles(&self) -> [u8; 5] {
-		let this = unsafe { &*<*const Self>::cast::<[u8; 10]>(self) };
-		[this[1], this[3], this[5], this[7], this[9]]
+		let this = core::simd::Simd::from_array(*this);
+		let ds = core::simd::simd_swizzle!(this, [0, 2, 4, 6, 8]);
+		let ts = core::simd::simd_swizzle!(this, [1, 3, 5, 7, 9]);
+		(ds, ts)
 	}
 
 	fn dora_match(&self, doras: &Tile34MultiSet) -> u8 {
 		self.melds().iter().map(|m| m.dora_match(doras)).sum::<u8>() + self.pair.inner.dora_match(doras)
 	}
 
-	fn m4_makes_self_fuuro(self) -> bool {
+	const fn m4_makes_self_fuuro(self) -> bool {
 		// Micro-optimization: The `matches` in the `scorable_hand_m4_makes_self_fuuro` test is the proper impl, but it generates multiple comparisons and a branch.
 		// We can do better with arithmetic on `m4`'s type.
 		//
@@ -602,7 +608,7 @@ impl ScorableHandRegularPair {
 	/// Construct a closed `ScorableHandRegularPair` using the given tiles.
 	///
 	/// Returns `Some` if [`ScorableHandPair::new`] returns `Some`, `None` otherwise.
-	pub fn antoi(t1: Tile, t2: Tile) -> Option<Self> {
+	pub const fn antoi(t1: Tile, t2: Tile) -> Option<Self> {
 		Some(Self {
 			tag: ScorableHandRegularPairTag::Antoi,
 			inner: ScorableHandPair::new(t1, t2)?,
@@ -612,7 +618,7 @@ impl ScorableHandRegularPair {
 	/// Construct an open `ScorableHandRegularPair` (tanki wait won by ron) using the given tiles.
 	///
 	/// Returns `Some` if [`ScorableHandPair::new`] returns `Some`, `None` otherwise.
-	pub fn mintoi(t1: Tile, t2: Tile) -> Option<Self> {
+	pub const fn mintoi(t1: Tile, t2: Tile) -> Option<Self> {
 		Some(Self {
 			tag: ScorableHandRegularPairTag::Mintoi,
 			inner: ScorableHandPair::new(t1, t2)?,
@@ -638,9 +644,9 @@ impl core::fmt::Display for ScorableHandRegularPair {
 
 impl ScorableHandChiitoi {
 	pub(crate) fn yaku(self) -> ScorableHandChiitoiYaku {
-		let ts = self.tiles();
-		let masks = ts.map(|t| Tile::mask::<u64>(Tile::offset(t)));
-		let tiles_mask = masks.into_iter().fold(0, core::ops::BitOr::bitor);
+		let ts = self.tiles_simd();
+		let masks = Tile::masks::<u64, _>(Tile::offsets(ts));
+		let tiles_mask = core::simd::num::SimdUint::reduce_or(masks);
 		let suits_mask = Tile::suits_mask(tiles_mask);
 
 		ScorableHandChiitoiYaku {
@@ -653,10 +659,7 @@ impl ScorableHandChiitoi {
 				ChantaRoutou::new(all_terminals, false, all_honors, other)
 			},
 
-			is_akadora_sanshoku: {
-				let ts = unsafe { &*<*const [Tile; 7]>::cast::<[u8; 7]>(ts) };
-				is_akadora_sanshoku(ts, &masks)
-			},
+			is_akadora_sanshoku: is_akadora_sanshoku(ts, masks),
 
 			uuhonchinitsu: UuHonChinitsu::new(suits_mask),
 
@@ -664,14 +667,21 @@ impl ScorableHandChiitoi {
 		}
 	}
 
-	fn tiles(&self) -> &[Tile; 7] {
-		let ts = unsafe { <*const Self>::byte_add(self, core::mem::offset_of!(Self, pairs)) };
-		let ts = <*const Self>::cast::<[Tile; 7]>(ts);
-		unsafe { &*ts }
+	fn tiles_simd(self) -> core::simd::Simd<u8, 7> {
+		let ts = unsafe { <*const Self>::byte_add(&raw const self, core::mem::offset_of!(Self, pairs)) };
+		let ts = unsafe { &*<*const Self>::cast::<[u8; 7]>(ts) };
+		core::simd::Simd::from_array(*ts)
 	}
 
 	fn dora_match(self, doras: &Tile34MultiSet) -> u8 {
 		self.pairs.iter().map(|p| p.dora_match(doras)).sum::<u8>() + self.p7.dora_match(doras)
+	}
+}
+
+#[expect(clippy::expl_impl_clone_on_copy)] // TODO(rustup): Replace with `#[derive_const(Clone)]` when `[T; N]: [const] Clone`
+const impl Clone for ScorableHandChiitoi {
+	fn clone(&self) -> Self {
+		*self
 	}
 }
 
@@ -695,7 +705,14 @@ impl core::fmt::Display for ScorableHandChiitoi {
 
 impl ScorableHandKokushiMusou {
 	pub fn new(ts: &Tile37CountedMultiSet<U13>, t14: Tile, tsumo_or_ron: TsumoOrRon) -> Option<Self> {
-		ToKokushiMusou::new(ts.as_ref()).with_new_tile(t14, tsumo_or_ron)
+		unsafe { Self::new_unchecked(ts.as_ref(), t14, tsumo_or_ron) }
+	}
+
+	/// # Safety
+	///
+	/// `ts` must have 13 tiles.
+	pub(crate) unsafe fn new_unchecked(ts: &Tile37MultiSet, t14: Tile, tsumo_or_ron: TsumoOrRon) -> Option<Self> {
+		ToKokushiMusou::new(ts).with_new_tile(t14, tsumo_or_ron)
 	}
 
 	pub(crate) fn num_kokushi_musou(self) -> u8 {
@@ -738,7 +755,7 @@ impl ScorableHandMeld {
 	/// Construct a `ScorableHandMeld` of kind [`Ankan`](Self::Ankan) using the given tiles.
 	///
 	/// Returns `Some` if `KanKouToiTile::kan` returns `Some`, `None` otherwise.
-	pub fn ankan(t1: Tile, t2: Tile, t3: Tile, t4: Tile) -> Option<Self> {
+	pub const fn ankan(t1: Tile, t2: Tile, t3: Tile, t4: Tile) -> Option<Self> {
 		let t = KanKouToiTile::kan(t1, t2, t3, t4)?;
 		Some(Self::Ankan(t))
 	}
@@ -746,7 +763,7 @@ impl ScorableHandMeld {
 	/// Construct a `ScorableHandMeld` of kind [`Minkan`](Self::Minkan) using the given tiles.
 	///
 	/// Returns `Some` if `KanKouToiTile::kan` returns `Some`, `None` otherwise.
-	pub fn minkan(t1: Tile, t2: Tile, t3: Tile, t4: Tile) -> Option<Self> {
+	pub const fn minkan(t1: Tile, t2: Tile, t3: Tile, t4: Tile) -> Option<Self> {
 		let t = KanKouToiTile::kan(t1, t2, t3, t4)?;
 		Some(Self::Minkan(t))
 	}
@@ -754,7 +771,7 @@ impl ScorableHandMeld {
 	/// Construct a `ScorableHandMeld` of kind [`Ankou`](Self::Ankou) using the given tiles.
 	///
 	/// Returns `Some` if `KanKouToiTile::kou` returns `Some`, `None` otherwise.
-	pub fn ankou(t1: Tile, t2: Tile, t3: Tile) -> Option<Self> {
+	pub const fn ankou(t1: Tile, t2: Tile, t3: Tile) -> Option<Self> {
 		let t = KanKouToiTile::kou(t1, t2, t3)?;
 		Some(Self::Ankou(t))
 	}
@@ -762,7 +779,7 @@ impl ScorableHandMeld {
 	/// Construct a `ScorableHandMeld` of kind [`Minkou`](Self::Minkou) using the given tiles.
 	///
 	/// Returns `Some` if `KanKouToiTile::kou` returns `Some`, `None` otherwise.
-	pub fn minkou(t1: Tile, t2: Tile, t3: Tile) -> Option<Self> {
+	pub const fn minkou(t1: Tile, t2: Tile, t3: Tile) -> Option<Self> {
 		let t = KanKouToiTile::kou(t1, t2, t3)?;
 		Some(Self::Minkou(t))
 	}
@@ -770,7 +787,7 @@ impl ScorableHandMeld {
 	/// Construct a `ScorableHandMeld` of kind [`Anjun`](Self::Anjun) using the given tiles.
 	///
 	/// Returns `Some` if [`ShunTile::new`] returns `Some`, `None` otherwise.
-	pub fn anjun(t1: ShunLowTile, t2: NumberTile, t3: NumberTile) -> Option<Self> {
+	pub const fn anjun(t1: ShunLowTile, t2: NumberTile, t3: NumberTile) -> Option<Self> {
 		let t = ShunTile::new(t1, t2, t3)?;
 		Some(Self::Anjun(t))
 	}
@@ -778,7 +795,7 @@ impl ScorableHandMeld {
 	/// Construct a `ScorableHandMeld` of kind [`Minjun`](Self::Minjun) using the given tiles.
 	///
 	/// Returns `Some` if [`ShunTile::new`] returns `Some`, `None` otherwise.
-	pub fn minjun(t1: ShunLowTile, t2: NumberTile, t3: NumberTile) -> Option<Self> {
+	pub const fn minjun(t1: ShunLowTile, t2: NumberTile, t3: NumberTile) -> Option<Self> {
 		let t = ShunTile::new(t1, t2, t3)?;
 		Some(Self::Minjun(t))
 	}
@@ -786,25 +803,11 @@ impl ScorableHandMeld {
 	/// `[d, t]`
 	pub(crate) const fn parts(self) -> [u8; 2] {
 		let m = unsafe { core::mem::transmute::<Self, [core::mem::MaybeUninit<u8>; core::mem::size_of::<Self>()]>(self) };
-		// TODO(rustup): Use `MaybeUninit::array_assume_init` when that is stabilized.
-		let [d, t] = unsafe { core::mem::transmute::<[core::mem::MaybeUninit<u8>; 2], [u8; 2]>(m) };
+		let [d, t] = unsafe { core::mem::MaybeUninit::array_assume_init(m) };
 		// Micro-optimization: Remove bounds check in callers that use `d` to index an array.
 		unsafe { core::hint::assert_unchecked(d <= 5); }
 		unsafe { core::hint::assert_unchecked(t <= t!(R) as u8); }
 		[d, t]
-	}
-
-	const fn is_menzen(self) -> bool {
-		match self {
-			Self::Ankan(_) |
-			Self::Ankou(_) |
-			Self::Anjun(_)
-				=> true,
-			Self::Minkan(_) |
-			Self::Minkou(_) |
-			Self::Minjun(_)
-				=> false,
-		}
 	}
 
 	fn dora_match(self, doras: &Tile34MultiSet) -> u8 {
@@ -855,15 +858,15 @@ impl core::fmt::Display for ScorableHandMeld {
 	}
 }
 
-impl From<HandMeld> for ScorableHandMeld {
+const impl From<HandMeld> for ScorableHandMeld {
 	fn from(meld: HandMeld) -> Self {
 		unsafe { core::mem::transmute(meld) }
 	}
 }
 
-impl Eq for ScorableHandMeld {}
+const impl Eq for ScorableHandMeld {}
 
-impl Ord for ScorableHandMeld {
+const impl Ord for ScorableHandMeld {
 	fn cmp(&self, other: &Self) -> core::cmp::Ordering {
 		const fn sort_criteria(m: ScorableHandMeld) -> u16 {
 			// To look nice when displaying a `ScorableHand`, we want to sort first based on the tiles, and only then on the type of meld.
@@ -894,7 +897,7 @@ impl Ord for ScorableHandMeld {
 	}
 }
 
-impl PartialEq for ScorableHandMeld {
+const impl PartialEq for ScorableHandMeld {
 	fn eq(&self, other: &Self) -> bool {
 		// Micro-optimization: We don't want to use `derive(PartialEq)` because the auto-generated impl has the branchy element-by-element comparison problem
 		// mentioned in `ScorableHandMeld::cmp` above.
@@ -902,7 +905,7 @@ impl PartialEq for ScorableHandMeld {
 	}
 }
 
-impl PartialOrd for ScorableHandMeld {
+const impl PartialOrd for ScorableHandMeld {
 	fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
 		Some(self.cmp(other))
 	}
@@ -936,12 +939,12 @@ impl ScorableHandPair {
 	/// Construct a `ScorableHandPair` using the given tiles.
 	///
 	/// Returns `Some` if `KanKouToiTile::toi` returns `Some`, `None` otherwise.
-	pub fn new(t1: Tile, t2: Tile) -> Option<Self> {
+	pub const fn new(t1: Tile, t2: Tile) -> Option<Self> {
 		let t = KanKouToiTile::toi(t1, t2)?;
 		Some(Self(t))
 	}
 
-	pub(crate) fn num_yakuhai(self, round_wind: WindTile, seat_wind: WindTile) -> u8 {
+	pub(crate) const fn num_yakuhai(self, round_wind: WindTile, seat_wind: WindTile) -> u8 {
 		let tile = self.0.tile();
 		(u8::from(tile == round_wind.into()) + u8::from(tile == seat_wind.into())) | u8::from(tile >= t!(Wh))
 	}
@@ -969,7 +972,8 @@ impl core::fmt::Display for ScorableHandPair {
 	}
 }
 
-#[derive(Clone, Copy)]
+#[derive(Copy)]
+#[derive_const(Clone)]
 #[repr(u8)]
 #[expect(unused)] // Constructed via `transmute`
 pub(crate) enum PeikouIsshokuJun {
@@ -981,14 +985,23 @@ pub(crate) enum PeikouIsshokuJun {
 }
 
 impl PeikouIsshokuJun {
-	fn new(meld_ds: [u8; 4], meld_offsets: [u8; 4], is_menzen: bool) -> Self {
+	fn new(meld_is_shun: core::simd::Mask<i8, 4>, meld_offsets: core::simd::Simd<u8, 4>, is_menzen: bool) -> Self {
+		// Replace kantsu / koutsu with distinct honor tiles. This way they will never match the real shuntsu tiles nor each other.
+		let meld_offsets = core::simd::Select::select(meld_is_shun, meld_offsets, core::simd::Simd::from_array(t![E, S, W, N].map(Tile::offset)));
+
+		let meld_offsets_left = core::simd::simd_swizzle!(meld_offsets, [0, 0, 0, 1, 1, 2]);
+		let meld_offsets_right = core::simd::simd_swizzle!(meld_offsets, [1, 2, 3, 2, 3, 3]);
+		let both_have_same_offset = core::simd::cmp::SimdPartialEq::simd_eq(meld_offsets_left, meld_offsets_right);
+
+		// Micro-optimization: `mask.to_bitmask().count_ones()` generates silly code that widens the mask bits to `0xFF` as an intermediate step
+		// because of how `core::simd::Mask` is designed internally to wrap `iN` instead of `i1`.
+		// Doing `reduce_sum(select(mask, splat(1), splat(0)))` generates the intended code that does popcount on the mask.
 		let num_same_offsets =
-			[(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)].into_iter()
-			.fold(0, |acc, (left_i, right_i)| {
-				let both_are_shun = (meld_ds[left_i] & meld_ds[right_i]) >= 4;
-				let both_have_same_offset = meld_offsets[left_i] == meld_offsets[right_i];
-				acc + u8::from(both_are_shun & both_have_same_offset)
-			});
+			core::simd::num::SimdUint::reduce_sum(core::simd::Select::select(
+				both_have_same_offset,
+				core::simd::Simd::splat(1_u8),
+				core::simd::Simd::splat(0_u8),
+			));
 		let result = if is_menzen || num_same_offsets >= 3 { num_same_offsets } else { Self::None as u8 };
 		unsafe { core::mem::transmute::<u8, Self>(result) }
 	}
@@ -1014,7 +1027,8 @@ impl PeikouIsshokuJun {
 // Has | All = Has
 //
 // Tested exhaustively in the `chanta_routou` test.
-#[derive(Clone, Copy)]
+#[derive(Copy)]
+#[derive_const(Clone)]
 pub(crate) struct ChantaRoutou(u8);
 
 impl ChantaRoutou {
@@ -1050,7 +1064,8 @@ impl ChantaRoutou {
 	const fn is_other(self) -> bool { self.0 > 0b1_0_00 }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Copy)]
+#[derive_const(Clone)]
 #[repr(u8)]
 #[expect(unused)] // Constructed via `transmute`
 pub(crate) enum Iisou {
@@ -1071,28 +1086,28 @@ impl Iisou {
 		const RYUUIISOU: (Tile34Set, Tile34Set) = (t34set![2s, 3s, 4s, 6s, 8s, G], t34set![2s]);
 		// Kouitten requires R, but a hand without R would've already matched as Chinryuusou.
 		const KOUITTEN: (Tile34Set, Tile34Set) = (t34set![2s, 3s, 4s, 6s, 8s, R], t34set![2s]);
-		const BENIKUJAKU: (Tile34Set, Tile34Set) = (t34set![1s, 5s, 7s, 9s, R], Tile34Set::new());
-		const HEIIISOU: (Tile34Set, Tile34Set) = (Tile34Set::BLACK, Tile34Set::new());
+		const BENIKUJAKU: (Tile34Set, Tile34Set) = (t34set![1s, 5s, 7s, 9s, R], Default::default());
+		const HEIIISOU: (Tile34Set, Tile34Set) = (Tile34Set::BLACK, Default::default());
 		// Since none of the sets contain manzu, we can shift all sets right by 9, which leaves at most 25 bits set,
 		// which fits in u32, which reduces vector register usage.
 		#[expect(clippy::cast_possible_truncation)]
-		const KAN_KOU_PAIR_INVALID: [u32; 6] = [
-			(TOIPUUTAO.0.const_not().present >> 9) as u32,
-			(CHINRYUUSOU.0.const_not().present >> 9) as u32,
-			(RYUUIISOU.0.const_not().present >> 9) as u32,
-			(KOUITTEN.0.const_not().present >> 9) as u32,
-			(BENIKUJAKU.0.const_not().present >> 9) as u32,
-			(HEIIISOU.0.const_not().present >> 9) as u32,
-		];
+		const KAN_KOU_PAIR_INVALID: core::simd::Simd<u32, 6> = core::simd::Simd::from_array([
+			((!TOIPUUTAO.0).present >> 9) as u32,
+			((!CHINRYUUSOU.0).present >> 9) as u32,
+			((!RYUUIISOU.0).present >> 9) as u32,
+			((!KOUITTEN.0).present >> 9) as u32,
+			((!BENIKUJAKU.0).present >> 9) as u32,
+			((!HEIIISOU.0).present >> 9) as u32,
+		]);
 		#[expect(clippy::cast_possible_truncation)]
-		const SHUN_INVALID: [u32; 6] = [
-			(TOIPUUTAO.1.const_not().present >> 9) as u32,
-			(CHINRYUUSOU.1.const_not().present >> 9) as u32,
-			(RYUUIISOU.1.const_not().present >> 9) as u32,
-			(KOUITTEN.1.const_not().present >> 9) as u32,
-			(BENIKUJAKU.1.const_not().present >> 9) as u32,
-			(HEIIISOU.1.const_not().present >> 9) as u32,
-		];
+		const SHUN_INVALID: core::simd::Simd<u32, 6> = core::simd::Simd::from_array([
+			((!TOIPUUTAO.1).present >> 9) as u32,
+			((!CHINRYUUSOU.1).present >> 9) as u32,
+			((!RYUUIISOU.1).present >> 9) as u32,
+			((!KOUITTEN.1).present >> 9) as u32,
+			((!BENIKUJAKU.1).present >> 9) as u32,
+			((!HEIIISOU.1).present >> 9) as u32,
+		]);
 
 		// None of the yaku here allow manzu. Caller already has suit mask, so we can use it to skip the computation.
 		if suits_mask & 0b00001 != 0 {
@@ -1100,19 +1115,13 @@ impl Iisou {
 		}
 
 		#[expect(clippy::cast_possible_truncation)]
-		let kan_kou_toi_tiles_mask = (kan_kou_toi_tiles_mask >> 9) as u32;
-		#[expect(clippy::cast_possible_truncation)]
-		let meld_shun_tiles_mask = (meld_shun_tiles_mask >> 9) as u32;
 		let result =
-			KAN_KOU_PAIR_INVALID.into_iter()
-			.zip(SHUN_INVALID)
-			.enumerate()
-			.fold(
-				Self::None as u8,
-				#[expect(clippy::cast_possible_truncation)]
-				|acc, (i, (kan_kou_toi_invalid, shun_invalid))|
-					acc.min(if ((kan_kou_toi_tiles_mask & kan_kou_toi_invalid) | (meld_shun_tiles_mask & shun_invalid)) == 0 { i as u8 } else { Self::None as u8 })
-			);
+			(core::simd::Simd::splat((kan_kou_toi_tiles_mask >> 9) as u32) & KAN_KOU_PAIR_INVALID) |
+			(core::simd::Simd::splat((meld_shun_tiles_mask >> 9) as u32) & SHUN_INVALID);
+		let result = core::simd::cmp::SimdPartialEq::simd_eq(result, core::simd::Simd::splat(0));
+		#[expect(clippy::cast_possible_truncation)]
+		let result = core::simd::Select::select(result, core::simd::Simd::from_array(core::array::from_fn(|i| i as _)), core::simd::Simd::splat(Self::None as u8));
+		let result = core::simd::num::SimdUint::reduce_min(result);
 		unsafe { core::mem::transmute::<u8, Self>(result) }
 	}
 }
@@ -1121,7 +1130,8 @@ fn is_sanshoku(number_tiles_mask: u64) -> bool {
 	number_tiles_mask & (number_tiles_mask >> 9) & (number_tiles_mask >> 18) != 0
 }
 
-#[derive(Clone, Copy)]
+#[derive(Copy)]
+#[derive_const(Clone)]
 #[repr(u8)]
 #[expect(unused)] // Constructed via `transmute`
 pub(crate) enum IttsuuKanSen {
@@ -1134,33 +1144,39 @@ pub(crate) enum IttsuuKanSen {
 
 impl IttsuuKanSen {
 	fn new(kan_kou_toi_tiles_mask: u64, meld_shun_tiles_mask: u64, is_menzen: bool) -> Self {
-		const SANSHOKU_TSUUKAN_MASKS: [u64; 6] = [
+		const SANSHOKU_TSUUKAN_MASKS: core::simd::Simd<u32, 6> = core::simd::Simd::from_array([
 			0b001000000_000001000_000000001,
 			0b000001000_001000000_000000001,
 			0b001000000_000000001_000001000,
 			0b000000001_001000000_000001000,
 			0b000001000_000000001_001000000,
 			0b000000001_000001000_001000000,
-		];
+		]);
 		const NUMBER_SUIT_STARTS: Tile27Set = t27set![1m, 1p, 1s];
 		const TOUHOKU_SHINKANSEN_WINDS: Tile34Set = t34set![E, N];
 
-		let is_sanshoku_tsuukan = SANSHOKU_TSUUKAN_MASKS.iter().any(|&mask| meld_shun_tiles_mask & mask == mask);
+		#[expect(clippy::cast_possible_truncation)]
+		let counts = meld_shun_tiles_mask as u32;
+
+		let is_sanshoku_tsuukan = {
+			let counts = core::simd::Simd::splat(counts) & SANSHOKU_TSUUKAN_MASKS;
+			core::simd::cmp::SimdPartialEq::simd_eq(counts, SANSHOKU_TSUUKAN_MASKS).any()
+		};
 		if is_sanshoku_tsuukan {
 			return Self::SanshokuTsuukan;
 		}
 
 		let is_golden_gate_bridge = is_menzen && {
-			let counts = meld_shun_tiles_mask & (meld_shun_tiles_mask >> 2) & (meld_shun_tiles_mask >> 4) & (meld_shun_tiles_mask >> 6);
-			counts & NUMBER_SUIT_STARTS.present != 0
+			let counts = counts & (counts >> 2) & (counts >> 4) & (counts >> 6);
+			u64::from(counts) & NUMBER_SUIT_STARTS.present != 0
 		};
 		if is_golden_gate_bridge {
 			return Self::GoldenGateBridge;
 		}
 
 		let is_ittsuu = {
-			let counts = meld_shun_tiles_mask & (meld_shun_tiles_mask >> 3) & (meld_shun_tiles_mask >> 6);
-			counts & NUMBER_SUIT_STARTS.present != 0
+			let counts = counts & (counts >> 3) & (counts >> 6);
+			u64::from(counts) & NUMBER_SUIT_STARTS.present != 0
 		};
 		if !is_ittsuu {
 			return Self::None;
@@ -1174,7 +1190,8 @@ impl IttsuuKanSen {
 	}
 }
 
-#[derive(Clone, Copy)]
+#[derive(Copy)]
+#[derive_const(Clone)]
 #[repr(u8)]
 #[expect(unused)] // Constructed via `transmute`
 pub(crate) enum NumAnkou {
@@ -1185,8 +1202,10 @@ pub(crate) enum NumAnkou {
 }
 
 impl NumAnkou {
-	fn new(meld_ds: [u8; 4], is_tanki: bool) -> Self {
-		let count = meld_ds.iter().filter(|&&d| d & 0b101 == 0b000).count();
+	fn new(meld_is_kan_kou: core::simd::Mask<i8, 4>, meld_is_closed: core::simd::Mask<i8, 4>, is_tanki: bool) -> Self {
+		let meld_is_ankan_ankou = meld_is_kan_kou & meld_is_closed;
+		let counts = core::simd::Select::select(meld_is_ankan_ankou, core::simd::Simd::splat(1_u8), core::simd::Simd::splat(0_u8));
+		let count = core::simd::num::SimdUint::reduce_sum(counts);
 		let inner = 2 - u8::from(count <= 3) - u8::from(count <= 2);
 		let inner = inner << u8::from((count == 4) & is_tanki);
 		unsafe { core::mem::transmute::<u8, Self>(inner) }
@@ -1197,7 +1216,8 @@ impl NumAnkou {
 	}
 }
 
-#[derive(Clone, Copy)]
+#[derive(Copy)]
+#[derive_const(Clone)]
 pub(crate) enum NumKantsu {
 	Neither,
 	Sankantsu,
@@ -1205,8 +1225,9 @@ pub(crate) enum NumKantsu {
 }
 
 impl NumKantsu {
-	fn new(meld_ds: [u8; 4]) -> Self {
-		let count = meld_ds.iter().filter(|&&d| d <= 1).count();
+	fn new(is_kan: core::simd::Mask<i8, 4>) -> Self {
+		let counts = core::simd::Select::select(is_kan, core::simd::Simd::splat(1_u8), core::simd::Simd::splat(0_u8));
+		let count = core::simd::num::SimdUint::reduce_sum(counts);
 		match count {
 			3 => Self::Sankantsu,
 			4 => Self::Suukantsu,
@@ -1215,7 +1236,8 @@ impl NumKantsu {
 	}
 }
 
-#[derive(Clone, Copy)]
+#[derive(Copy)]
+#[derive_const(Clone)]
 pub(crate) enum SuushiiSangen {
 	None,
 	Shousuushii,
@@ -1253,7 +1275,8 @@ impl SuushiiSangen {
 	}
 }
 
-#[derive(Clone, Copy)]
+#[derive(Copy)]
+#[derive_const(Clone)]
 #[repr(u8)]
 #[expect(unused)] // Constructed via `transmute`
 pub(crate) enum NumRenkou {
@@ -1264,16 +1287,12 @@ pub(crate) enum NumRenkou {
 
 impl NumRenkou {
 	fn new(meld_kan_kou_tiles_mask: u64) -> Self {
-		const SUURENKOU_STARTS: Tile34Set = t34set![
+		const SUURENKOU_STARTS: Tile27Set = t27set![
 			1m, 2m, 3m, 4m, 5m, 6m,
 			1p, 2p, 3p, 4p, 5p, 6p,
 			1s, 2s, 3s, 4s, 5s, 6s,
 		];
-		const SANRENKOU_STARTS: Tile34Set = t34set![
-			1m, 2m, 3m, 4m, 5m, 6m, 7m,
-			1p, 2p, 3p, 4p, 5p, 6p, 7p,
-			1s, 2s, 3s, 4s, 5s, 6s, 7s,
-		];
+		const SANRENKOU_STARTS: Tile27Set = SUURENKOU_STARTS | t27set![7m, 7p, 7s];
 
 		let sanrenkou = meld_kan_kou_tiles_mask & (meld_kan_kou_tiles_mask >> 1) & (meld_kan_kou_tiles_mask >> 2);
 		let suurenkou = sanrenkou & (meld_kan_kou_tiles_mask >> 3);
@@ -1282,18 +1301,16 @@ impl NumRenkou {
 	}
 }
 
-fn is_akadora_sanshoku<const N: usize>(ts: &[u8; N], masks: &[u64; N]) -> bool {
-	let tiles_mask =
-		ts.iter().zip(masks)
-		.fold(0, |acc, (&t, &mask)| {
-			let has_red_five = t & 0b11 != 0b00;
-			acc | (if has_red_five { mask } else { 0 })
-		});
+fn is_akadora_sanshoku<const N: usize>(ts: core::simd::Simd<u8, N>, masks: core::simd::Simd<u64, N>) -> bool {
+	let has_red_five = core::simd::cmp::SimdPartialEq::simd_ne(ts & core::simd::Simd::splat(0b11), core::simd::Simd::splat(0b00));
+	let masks = core::simd::Select::select(has_red_five, masks, core::simd::Simd::splat(0));
+	let tiles_mask = core::simd::num::SimdUint::reduce_or(masks);
 	let suits_mask = Tile::suits_mask(tiles_mask);
 	suits_mask == 0b111
 }
 
-#[derive(Clone, Copy)]
+#[derive(Copy)]
+#[derive_const(Clone)]
 #[repr(u8)]
 #[expect(unused)] // Constructed via `transmute`
 pub(crate) enum UuHonChinitsu {
@@ -1318,7 +1335,7 @@ impl UuHonChinitsu {
 						let number_suits_mask = suits_mask & 0b00111;
 						if number_suits_mask.is_power_of_two() {
 							let has_honors = suits_mask & 0b11000 != 0;
-							0b01 << (has_honors as u8)
+							0b01 << u8::from(has_honors)
 						}
 						else {
 							0b00
@@ -1338,9 +1355,10 @@ impl UuHonChinitsu {
 	}
 }
 
-#[derive(Clone, Copy)]
+#[derive(Copy)]
+#[derive_const(Clone)]
 #[repr(u8)]
-#[allow(unused)] // Constructed via `transmute`
+#[expect(unused)] // Constructed via `transmute`
 pub(crate) enum DairinHeiiisou {
 	None = 0b00000,
 	Daisuurin = 0b00001,
@@ -1352,65 +1370,52 @@ pub(crate) enum DairinHeiiisou {
 
 impl DairinHeiiisou {
 	fn new(tiles_mask: u64) -> Self {
-		cfg_select! {
+		const TILES_MASKS: [u64; 5] = [
+			t34set![2m, 3m, 4m, 5m, 6m, 7m, 8m].present,
+			t34set![2p, 3p, 4p, 5p, 6p, 7p, 8p].present,
+			t34set![2s, 3s, 4s, 5s, 6s, 7s, 8s].present,
+			Tile34Set::HONORS.present,
+			Tile34Set::BLACK.present,
+		];
+
+		let result = cfg_select! {
 			// TODO(rustup): Use `core::simd` once `Mask` stops sucking on RISC-V.
-			all(target_arch = "riscv64", target_feature = "v") => {
-				const TILES_MASKS: [u64; 5] = [
-					t34set![2m, 3m, 4m, 5m, 6m, 7m, 8m].present,
-					t34set![2p, 3p, 4p, 5p, 6p, 7p, 8p].present,
-					t34set![2s, 3s, 4s, 5s, 6s, 7s, 8s].present,
-					Tile34Set::HONORS.present,
-					Tile34Set::BLACK.present,
-				];
-
+			all(target_arch = "riscv64", target_feature = "v") => unsafe {
 				let result: u64;
-				unsafe {
-					core::arch::asm!(
-						"vsetivli zero, 5, e64, m{e64x5_lmul}, ta, ma",
-						"vle64.v v8, ({tiles_masks})",
-						"vmseq.vx v0, v8, {tiles_mask}",
-						"vmv.x.s {result}, v0",
+				core::arch::asm!(
+					"vsetivli zero, 5, e64, m{e64x5_lmul}, ta, ma",
+					"vle64.v v8, ({tiles_masks})",
+					"vmseq.vx v0, v8, {tiles_mask}",
+					"vmv.x.s {result}, v0",
 
-						e64x5_lmul = const cfg_select! {
-							target_feature = "zvl512b" => 1,
-							target_feature = "zvl256b" => 2,
-							_ => 4,
-						},
-						tiles_mask = in(reg) tiles_mask,
-						tiles_masks = in(reg) TILES_MASKS.as_ptr(),
-						result = out(reg) result,
-						out("v0") _,
-						out("v8") _,
-						out("v9") _,
-						out("v10") _,
-						out("v11") _,
-						options(nostack, pure, readonly),
-					);
-				}
-				let result = result & 0b11111;
-				// SAFETY: `result` can only have one of the five values of `Self` since `tiles_mask` only represents seven pairs.
-				#[expect(clippy::cast_possible_truncation)]
-				unsafe { core::mem::transmute::<u8, Self>(result as u8) }
+					e64x5_lmul = const cfg_select! {
+						target_feature = "zvl512b" => 1,
+						target_feature = "zvl256b" => 2,
+						_ => 4,
+					},
+					tiles_mask = in(reg) tiles_mask,
+					tiles_masks = in(reg) TILES_MASKS.as_ptr(),
+					result = lateout(reg) result,
+					out("v0") _,
+					out("v8") _,
+					out("v9") _,
+					out("v10") _,
+					out("v11") _,
+					options(nostack, pure, readonly),
+				);
+				result & 0b11111
 			},
 
-			_ => {
-				const DAICHIISHIN_VALID: u64 = Tile34Set::HONORS.present;
-				const HEIIISOU_VALID: u64 = Tile34Set::BLACK.present;
-
-				match tiles_mask {
-					0b0000000_000000000_000000000_011111110 => Self::Daisuurin,
-					0b0000000_000000000_011111110_000000000 => Self::Daisharin,
-					0b0000000_011111110_000000000_000000000 => Self::Daichikurin,
-					DAICHIISHIN_VALID => Self::Daichiishin,
-					HEIIISOU_VALID => Self::Heiiisou,
-					_ => Self::None,
-				}
-			},
-		}
+			_ => core::simd::cmp::SimdPartialEq::simd_eq(core::simd::Simd::splat(tiles_mask), core::simd::Simd::from_array(TILES_MASKS)).to_bitmask(),
+		};
+		// SAFETY: `result` can only have one of the five values of `Self` since `tiles_mask` only represents seven pairs.
+		#[expect(clippy::cast_possible_truncation)]
+		unsafe { core::mem::transmute::<u8, Self>(result as u8) }
 	}
 }
 
 #[cfg(test)]
+#[coverage(off)]
 mod tests {
 	extern crate std;
 
