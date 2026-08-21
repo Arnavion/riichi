@@ -1,7 +1,7 @@
 use crate::{
 	GameType,
 	HandStable,
-	ScorableHand, ScorableHandMeld, ScorableHandRegularPair, ScorableHandRegularWait,
+	ScorableHand, ScorableHandRegular, ScorableHandRegularPair, ScorableHandRegularWait,
 	Tile, Tile34MultiSet, Tile34Set, TsumoOrRon,
 	WindTile,
 	scorable_hand::{
@@ -13,14 +13,16 @@ use crate::{
 	},
 };
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Copy, Debug)]
+#[derive_const(Clone, Eq, PartialEq)]
 pub enum Riichi {
 	NotRiichi,
 	Riichi { ippatsu: bool, double: bool },
 }
 
 /// Seat relative to this player's seat.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Copy, Debug)]
+#[derive_const(Clone, Eq, PartialEq)]
 #[repr(u8)]
 pub enum SeatRelative {
 	/// Player to the right.
@@ -34,7 +36,8 @@ pub enum SeatRelative {
 /// Indicates where the winning tile was drawn from.
 ///
 /// Some of the ron variants have a `tsubame_gaeshi: bool` field to indicate if the ron'd tile was the other player's riichi call discard.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Copy, Debug)]
+#[derive_const(Clone, Eq, PartialEq)]
 pub enum WinningTileFrom {
 	/// The tile was drawn from the wall and was the last tile of the wall.
 	Haitei,
@@ -63,7 +66,8 @@ pub enum WinningTileFrom {
 }
 
 /// Configuration for which rules are in effect.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Copy, Debug)]
+#[derive_const(Clone, Eq, PartialEq)]
 #[expect(clippy::struct_excessive_bools)]
 pub struct Rules {
 	pub bazoro: Han,
@@ -100,14 +104,16 @@ pub struct Rules {
 	pub chinryuusou: bool,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Copy, Debug)]
+#[derive_const(Clone, Eq, PartialEq)]
 #[repr(u8)]
 pub enum RulesDoubleWindPair {
 	TwoFu = 2,
 	FourFu = 4,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Copy, Debug)]
+#[derive_const(Clone, Eq, PartialEq)]
 pub enum RulesRenhou {
 	Off,
 	Mangan,
@@ -120,7 +126,9 @@ pub enum RulesRenhou {
 /// Broken down score for a [`ScorableHand`].
 ///
 /// `Default` impl sets all fields to 0.
-#[derive(Clone, Copy, Default, Eq, PartialEq)]
+#[derive(Copy)]
+#[derive_const(Clone, Default, Eq, PartialEq)]
+#[repr(C)]
 pub struct Score {
 	/// 20 for regular, 25 for chiitoi, 0 for kokushi musou.
 	pub base: Fu,
@@ -297,24 +305,28 @@ pub struct Score {
 }
 
 /// Newtype of the number of fu in a [`Score`] or [`ScoreAggregate`].
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Copy, Debug)]
+#[derive_const(Clone, Default, Eq, PartialEq)]
 #[repr(transparent)]
 pub struct Fu(pub u8);
 
 /// Newtype of the number of han in a [`Score`] or [`ScoreAggregate`].
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Copy, Debug)]
+#[derive_const(Clone, Default, Eq, PartialEq)]
 #[repr(transparent)]
 pub struct Han(pub u8);
 
 /// Newtype of the number of yakuman in a [`Score`] or [`ScoreAggregate`].
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Copy, Debug)]
+#[derive_const(Clone, Default, Eq, PartialEq)]
 #[repr(transparent)]
 pub struct Yakuman(pub u8);
 
 /// Aggregated score for a [`ScorableHand`].
 ///
 /// Create this with [`Score::to_aggregate`].
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Copy, Debug)]
+#[derive_const(Clone, Eq, PartialEq)]
 pub struct ScoreAggregate {
 	pub fu: Fu,
 	pub han: Han,
@@ -324,7 +336,8 @@ pub struct ScoreAggregate {
 }
 
 /// The points to be taken from all players identified by their positions relative to the current player.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Copy, Debug)]
+#[derive_const(Clone, Default, Eq, PartialEq)]
 #[repr(C)]
 pub struct Points {
 	/// Points from riichi sticks in play.
@@ -338,7 +351,8 @@ pub struct Points {
 }
 
 /// The points to be added or subtracted from all players identified by their seat winds.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Copy, Debug)]
+#[derive_const(Clone, Default, Eq, PartialEq)]
 #[repr(C)]
 pub struct PointsAbsolute {
 	/// Points delta for the East seat player.
@@ -356,7 +370,7 @@ impl SeatRelative {
 	pub const fn of(from: WindTile, to: WindTile) -> Option<Self> {
 		let diff = (to as u8).wrapping_sub(from as u8);
 		let diff = (diff >> 2) & 0b11;
-		let Some(diff) = diff.checked_sub(1) else { return None; };
+		let diff = diff.checked_sub(1)?;
 		// Tested exhaustively in the `seat_relative_of` test.
 		Some(unsafe { core::mem::transmute::<u8, SeatRelative>(diff) })
 	}
@@ -466,10 +480,7 @@ impl ScorableHand {
 
 				score.base = Fu(20);
 
-				score.meld1 = h.m1.fu();
-				score.meld2 = h.m2.fu();
-				score.meld3 = h.m3.fu();
-				score.meld4 = h.m4.fu();
+				[score.meld1, score.meld2, score.meld3, score.meld4] = h.melds_fu();
 
 				score.pair = h.pair.fu(round_wind, seat_wind, rules);
 
@@ -780,20 +791,20 @@ impl ScorableHand {
 	}
 }
 
-impl ScorableHandMeld {
-	fn fu(self) -> Fu {
-		// Micro-optimization: If `Anjun | Minjun` arm does `return Fu(0)`, the whole match compiles to a jump table
-		// with a different target for every variant. Being consistent about returning a `(base, t)` pair makes it better;
-		// it extracts the base by shifting a constant by the discriminant and `t` is at the same offset for every arm.
-		let (base, t) = match self {
-			Self::Ankan(t) => (16, t.tile()),
-			Self::Minkan(t) => (8, t.tile()),
-			Self::Ankou(t) => (4, t.tile()),
-			Self::Minkou(t) => (2, t.tile()),
-			Self::Anjun(t) |
-			Self::Minjun(t) => (0, t.remove_red().into()),
-		};
-		Fu(base << u8::from(Tile34Set::TERMINALS_AND_HONORS.contains(t)))
+impl ScorableHandRegular {
+	fn melds_fu(&self) -> [Fu; 4] {
+		let (ds, ts) = self.melds_simd();
+
+		let is_kan_kou = core::simd::cmp::SimdPartialOrd::simd_le(ds, core::simd::Simd::splat(3));
+		let fu = core::simd::Select::select(is_kan_kou, core::simd::Simd::splat(1_u8), core::simd::Simd::splat(0_u8));
+
+		let fu = fu << (core::simd::Simd::splat(4) - ds);
+
+		let masks = Tile::masks(Tile::offsets(ts));
+		let is_terminal_or_honor = core::simd::cmp::SimdPartialEq::simd_ne(Tile34Set::TERMINALS_AND_HONORS.simd_splat() & masks, core::simd::Simd::splat(0));
+		let fu = fu << core::simd::Select::select(is_terminal_or_honor, core::simd::Simd::splat(1_u8), core::simd::Simd::splat(0_u8));
+
+		fu.to_array().map(Fu)
 	}
 }
 
@@ -808,12 +819,12 @@ impl ScorableHandRegularWait {
 }
 
 impl ScorableHandRegularPair {
-	fn fu(self, round_wind: WindTile, seat_wind: WindTile, rules: &Rules) -> Fu {
+	const fn fu(self, round_wind: WindTile, seat_wind: WindTile, rules: &Rules) -> Fu {
 		Fu((self.inner.num_yakuhai(round_wind, seat_wind) * 2).min(rules.double_wind_pair as u8))
 	}
 }
 
-impl From<WinningTileFrom> for TsumoOrRon {
+const impl From<WinningTileFrom> for TsumoOrRon {
 	fn from(wtf: WinningTileFrom) -> Self {
 		if wtf.ron_seat().is_some() {
 			Self::Ron
@@ -974,19 +985,22 @@ impl Score {
 
 	fn fu(&self) -> Fu {
 		let this = unsafe { &*<*const Self>::cast::<ScoreParts>(self) };
-		let fu = this.fu.iter().sum();
+		let fu = core::simd::Simd::from_array(this.fu);
+		let fu = core::simd::num::SimdUint::reduce_sum(fu);
 		Fu(fu)
 	}
 
 	fn han(&self) -> Han {
 		let this = unsafe { &*<*const Self>::cast::<ScoreParts>(self) };
-		let han = this.han.iter().sum();
+		let han = core::simd::Simd::from_array(this.han);
+		let han = core::simd::num::SimdUint::reduce_sum(han);
 		Han(han)
 	}
 
 	fn yakuman(&self) -> Yakuman {
 		let this = unsafe { &*<*const Self>::cast::<ScoreParts>(self) };
-		let yakuman = this.yakuman.iter().sum();
+		let yakuman = core::simd::Simd::from_array(this.yakuman);
+		let yakuman = core::simd::num::SimdUint::reduce_sum(yakuman);
 		Yakuman(yakuman)
 	}
 
@@ -995,6 +1009,9 @@ impl Score {
 			return;
 		}
 
+		// Micro-optimization: The `core::simd` version generates IR that corresponds to `yakuman.simd_ne(splat(0)).to_simd()`,
+		// instead of `@llvm.umin.v*i8`, which is fine for x86_64, but on RVV generates `vmsne.vi 0; vmerge.vim 1` instead of just using `vminu.vx`.
+		// So we write the RVV version manually.
 		cfg_select! {
 			all(target_arch = "riscv64", target_feature = "v") => unsafe {
 				let this = &mut *<*mut Self>::cast::<ScoreParts>(self);
@@ -1021,9 +1038,9 @@ impl Score {
 
 			_ => {
 				let this = unsafe { &mut *<*mut Self>::cast::<ScoreParts>(self) };
-				for yakuman in &mut this.yakuman {
-					*yakuman = (*yakuman).min(1);
-				}
+				let yakuman = core::simd::Simd::from_array(this.yakuman);
+				let yakuman = core::simd::cmp::SimdOrd::simd_min(yakuman, core::simd::Simd::splat(1));
+				this.yakuman = yakuman.to_array();
 			},
 		}
 	}
@@ -1078,52 +1095,134 @@ impl core::fmt::Display for Score {
 	fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
 		macro_rules! fmt_inner {
 			($f:ident, $($field:ident ,)*) => {
-				// Micro-optimization: `f.write_str(concat!(", ", stringify!($field), ": "))` causes each string to be stored as a separate constant
-				// that then needs to have its address generated independently. Making a single string and indexing it makes it so that there is only one symbol
-				// to relocate.
-
 				const _ASSERT_ALL_FIELDS_LISTED: () = {
 					let mut i = 0;
 					$(
-						assert!(core::mem::offset_of!(Score, $field) == i + 1 + (i >= Score::NUM_FU_FIELDS - 2) as usize);
+						assert!(core::mem::offset_of!(Score, $field) == i + 1 + usize::from(i >= Score::NUM_FU_FIELDS - 2));
 						i += 1;
 					)*
 					_ = i;
 				};
 
-				#[derive(Clone, Copy)]
-				#[repr(usize)]
-				#[expect(non_camel_case_types)]
-				enum Field {
-					$($field ,)*
-				}
-
 				const STRINGS: &str = concat!($(", ", stringify!($field), ": "),*);
 				const NUM_FIELDS: usize = Score::NUM_FU_FIELDS - 2 + Score::NUM_HAN_FIELDS + Score::NUM_YAKUMAN_FIELDS;
-				const FIELD_STR_STARTS: [usize; NUM_FIELDS + 1] = {
-					const FIELD_STR_LENS: [usize; NUM_FIELDS] = [$(concat!(", ", stringify!($field), ": ").len()),*];
+				#[expect(clippy::cast_possible_truncation)]
+				const FIELD_STR_STARTS: [u16; NUM_FIELDS + 1] = {
+					const FIELD_STR_LENS: [u8; NUM_FIELDS] = [$(concat!(", ", stringify!($field), ": ").len() as u8),*];
+
 					let mut result = [0; _];
 					let mut i = 1;
 					while i <= NUM_FIELDS {
-						result[i] = result[i - 1] + FIELD_STR_LENS[i - 1];
+						result[i] = result[i - 1] + u16::from(FIELD_STR_LENS[i - 1]);
 						i += 1;
 					}
 					result
 				};
 
+				fn non_zero_mask<const N: usize>(arr: &[u8; N]) -> u64 {
+					// Neither the RV code path nor the `core::simd` code path can handle masks bigger than 64-bit.
+					const { assert!(N <= 64); }
+
+					#[expect(clippy::cast_possible_truncation)]
+					let max_mask = (0b1_u64.unbounded_shl(N as u32).wrapping_sub(1));
+
+					let result = cfg_select! {
+						all(target_arch = "riscv64", target_feature = "v") => unsafe {
+							let mut result: u64;
+							core::arch::asm!(
+								".if {n} < 32",
+								"vsetivli zero, {n}, e8, m{e8xn_lmul}, ta, ma",
+								".else",
+								"li {scratch}, {n}",
+								"vsetvli zero, {scratch}, e8, m{e8xn_lmul}, ta, ma",
+								".endif",
+								"vle8.v v8, ({arr})",
+								"vmsne.vi v0, v8, 0",
+								"vsetivli zero, 1, e64, m1, ta, ma",
+								"vmv.x.s {result}, v0",
+
+								n = const N,
+								scratch = out(reg) _,
+								e8xn_lmul = const match N {
+									..=16 => 1,
+									..=32 => cfg_select! {
+										target_feature = "zvl256b" => 1,
+										_ => 2,
+									},
+									_ => cfg_select! {
+										target_feature = "zvl512b" => 1,
+										target_feature = "zvl256b" => 2,
+										_ => 4
+									},
+								},
+								arr = in(reg) arr,
+								result = lateout(reg) result,
+								out("v0") _,
+								out("v8") _,
+								out("v9") _,
+								out("v10") _,
+								out("v11") _,
+								options(pure, readonly, nostack),
+							);
+							result & max_mask
+						},
+
+						_ => {{
+							let elements = core::simd::Simd::from_array(*arr);
+							let result = core::simd::cmp::SimdPartialEq::simd_ne(elements, core::simd::Simd::splat(0));
+							result.to_bitmask()
+						}},
+					};
+					unsafe { core::hint::assert_unchecked(result <= max_mask); }
+					result
+				}
+
+				unsafe fn field_str(field: usize) -> &'static str {
+					unsafe { core::hint::assert_unchecked(field < FIELD_STR_STARTS.len() - 1); }
+					let field_str_start = usize::from(FIELD_STR_STARTS[field]);
+					let field_str_end = usize::from(FIELD_STR_STARTS[field + 1]);
+					unsafe { STRINGS.get_unchecked(field_str_start..field_str_end) }
+				}
+
 				$f.write_str("base: ")?;
 				self.base.fmt($f)?;
 
-				$(
-					if self.$field.0 > 0 {
-						let field = Field::$field as usize;
-						let field_str_start = FIELD_STR_STARTS[field];
-						let field_str_end = FIELD_STR_STARTS[field + 1];
-						let field_str = &STRINGS[field_str_start..field_str_end];
-						$f.write_str(field_str)?;
-						self.$field.fmt($f)?;
-					}
-				)*
+				let this = unsafe { &*<*const Self>::cast::<ScoreParts>(self) };
+
+				let fu_non_zero = non_zero_mask(&this.fu);
+				// Clear `base` and `rounding` flags.
+				let mut fu_non_zero = fu_non_zero & !0b1 & !(0b1 << (Self::NUM_FU_FIELDS - 1));
+				while let Some(i) = fu_non_zero.lowest_one() {
+					fu_non_zero &= !(0b1 << i);
+					let i = i as usize;
+					unsafe { core::hint::assert_unchecked(0 < i && i < this.fu.len()); }
+					let field = i - 1;
+					let field_str = unsafe { field_str(field) };
+					$f.write_str(field_str)?;
+					Fu(this.fu[i]).fmt($f)?;
+				}
+
+				let mut han_non_zero = non_zero_mask(&this.han);
+				while let Some(i) = han_non_zero.lowest_one() {
+					han_non_zero &= !(0b1 << i);
+					let i = i as usize;
+					unsafe { core::hint::assert_unchecked(i < this.han.len()); }
+					let field = i + Self::NUM_FU_FIELDS - 2;
+					let field_str = unsafe { field_str(field) };
+					$f.write_str(field_str)?;
+					Han(this.han[i]).fmt($f)?;
+				}
+
+				let mut yakuman_non_zero = non_zero_mask(&this.yakuman);
+				while let Some(i) = yakuman_non_zero.lowest_one() {
+					yakuman_non_zero &= !(0b1 << i);
+					let i = i as usize;
+					unsafe { core::hint::assert_unchecked(i < this.yakuman.len()); }
+					let field = i + Self::NUM_FU_FIELDS + Self::NUM_HAN_FIELDS - 2;
+					let field_str = unsafe { field_str(field) };
+					$f.write_str(field_str)?;
+					Yakuman(this.yakuman[i]).fmt($f)?;
+				}
 			};
 		}
 
@@ -1164,7 +1263,7 @@ assert_size_of!(Score, core::mem::size_of::<ScoreParts>());
 
 impl Rules {
 	/// Creates a `Rules` for the ruleset of Mahjong Soul with local yaku enabled.
-	pub fn mahjong_soul_local_yaku() -> Self {
+	pub const fn mahjong_soul_local_yaku() -> Self {
 		Self {
 			tsubame_gaeshi: true,
 			shiiaru_raotai: true,
@@ -1183,7 +1282,7 @@ impl Rules {
 	}
 
 	/// Creates a `Rules` for the ruleset of Riichi City with local yaku enabled.
-	pub fn riichi_city_local_yaku() -> Self {
+	pub const fn riichi_city_local_yaku() -> Self {
 		Self {
 			tsubame_gaeshi: true,
 			shiiaru_raotai: true,
@@ -1212,7 +1311,7 @@ impl Rules {
 	}
 
 	/// Creates a `Rules` for the rulset of Tenhou.net ranked matches.
-	pub fn tenhou() -> Self {
+	pub const fn tenhou() -> Self {
 		Self {
 			kokushi_musou_can_chankan_ankan: false,
 			double_yakuman: false,
@@ -1221,7 +1320,7 @@ impl Rules {
 	}
 
 	/// Creates a `Rules` for the rulset of Saikouisen matches.
-	pub fn saikouisen() -> Self {
+	pub const fn saikouisen() -> Self {
 		Self {
 			double_wind_pair: RulesDoubleWindPair::TwoFu,
 			kiriage_mangan: true,
@@ -1232,7 +1331,7 @@ impl Rules {
 	}
 }
 
-impl Default for Rules {
+const impl Default for Rules {
 	fn default() -> Self {
 		Self {
 			bazoro: Han(2),
@@ -1322,7 +1421,7 @@ impl core::fmt::Display for Yakuman {
 	}
 }
 
-impl Default for ScoreAggregate {
+const impl Default for ScoreAggregate {
 	fn default() -> Self {
 		Self {
 			fu: Fu(0),
@@ -1384,10 +1483,10 @@ impl Points {
 			let shimocha = (me + 1) % 4;
 			let toimen = (me + 2) % 4;
 			let kamicha = (me + 3) % 4;
-			let me = unsafe { (&raw mut (*result).ton).add(me as usize) };
-			let shimocha = unsafe { (&raw mut (*result).ton).add(shimocha as usize) };
-			let toimen = unsafe { (&raw mut (*result).ton).add(toimen as usize) };
-			let kamicha = unsafe { (&raw mut (*result).ton).add(kamicha as usize) };
+			let me = unsafe { (&raw mut (*result).ton).add(me.into()) };
+			let shimocha = unsafe { (&raw mut (*result).ton).add(shimocha.into()) };
+			let toimen = unsafe { (&raw mut (*result).ton).add(toimen.into()) };
+			let kamicha = unsafe { (&raw mut (*result).ton).add(kamicha.into()) };
 			unsafe {
 				me.write(self.total().cast_signed());
 				shimocha.write(-(self.shimocha.cast_signed()));
@@ -1420,7 +1519,7 @@ impl core::fmt::Display for Points {
 	}
 }
 
-impl core::ops::Index<SeatRelative> for Points {
+const impl core::ops::Index<SeatRelative> for Points {
 	type Output = u32;
 
 	fn index(&self, seat: SeatRelative) -> &Self::Output {
@@ -1431,7 +1530,7 @@ impl core::ops::Index<SeatRelative> for Points {
 	}
 }
 
-impl core::ops::IndexMut<SeatRelative> for Points {
+const impl core::ops::IndexMut<SeatRelative> for Points {
 	fn index_mut(&mut self, seat: SeatRelative) -> &mut Self::Output {
 		let seats = unsafe { <*mut Self>::byte_add(self, core::mem::offset_of!(Self, shimocha)) };
 		let seats = <*mut Self>::cast::<u32>(seats);
@@ -1465,7 +1564,7 @@ impl core::fmt::Display for PointsAbsolute {
 	}
 }
 
-impl core::ops::Index<WindTile> for PointsAbsolute {
+const impl core::ops::Index<WindTile> for PointsAbsolute {
 	type Output = i32;
 
 	fn index(&self, wind: WindTile) -> &Self::Output {
@@ -1477,7 +1576,7 @@ impl core::ops::Index<WindTile> for PointsAbsolute {
 	}
 }
 
-impl core::ops::IndexMut<WindTile> for PointsAbsolute {
+const impl core::ops::IndexMut<WindTile> for PointsAbsolute {
 	fn index_mut(&mut self, wind: WindTile) -> &mut Self::Output {
 		let seats = unsafe { <*mut Self>::byte_add(self, core::mem::offset_of!(Self, ton)) };
 		let seats = <*mut Self>::cast::<i32>(seats);
@@ -1534,6 +1633,7 @@ impl HandStable {
 }
 
 #[cfg(test)]
+#[coverage(off)]
 mod tests {
 	extern crate std;
 
