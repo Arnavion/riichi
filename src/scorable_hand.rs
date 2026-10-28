@@ -1,5 +1,3 @@
-use generic_array::typenum::U13;
-
 use crate::{
 	HandMeld,
 	KanKouToiTile,
@@ -713,7 +711,7 @@ impl core::fmt::Display for ScorableHandChiitoi {
 }
 
 impl ScorableHandKokushiMusou {
-	pub fn new(ts: &Tile37CountedMultiSet<U13>, t14: Tile, tsumo_or_ron: TsumoOrRon) -> Option<Self> {
+	pub fn new(ts: &Tile37CountedMultiSet<13>, t14: Tile, tsumo_or_ron: TsumoOrRon) -> Option<Self> {
 		unsafe { Self::new_unchecked(ts.as_ref(), t14, tsumo_or_ron) }
 	}
 
