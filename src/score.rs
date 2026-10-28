@@ -1120,7 +1120,9 @@ impl core::fmt::Display for Score {
 
 				fn non_zero_mask<const N: usize>(arr: &[u8; N]) -> u64 {
 					// Neither the RV code path nor the `core::simd` code path can handle masks bigger than 64-bit.
-					const { assert!(N <= 64); }
+					const fn assert_n_valid<const N: usize>() { assert!(N <= 64); }
+
+					assert_n_valid::<N>();
 
 					#[expect(clippy::cast_possible_truncation)]
 					let max_mask = (0b1_u64.unbounded_shl(N as u32).wrapping_sub(1));

@@ -13,8 +13,7 @@
 	const_trait_impl,
 	const_try,
 	derive_const,
-	gca_const_items,
-	gca_min_const_items,
+	generic_const_exprs,
 	generic_const_items,
 	maybe_uninit_array_assume_init,
 	maybe_uninit_fill,
@@ -25,7 +24,7 @@
 	coverage_attribute,
 ))]
 #![expect(
-	incomplete_features, // For gca_const_items, gca_min_const_items, generic_const_items
+	incomplete_features, // For generic_const_exprs
 )]
 
 #![no_std]
@@ -77,7 +76,8 @@
 //!
 //! ```rust
 //! # #![deny(unused)]
-//! # #![feature(const_default, const_trait_impl)]
+//! # #![feature(const_default, const_trait_impl, generic_const_exprs)]
+//! # #![expect(incomplete_features)]
 //! #
 //! # use riichi::{
 //! #     Fu,
@@ -147,7 +147,8 @@
 //!
 //! ```rust
 //! # #![deny(unused)]
-//! # #![feature(const_default, const_trait_impl)]
+//! # #![feature(const_default, const_trait_impl, generic_const_exprs)]
+//! # #![expect(incomplete_features)]
 //! #
 //! # use riichi::{
 //! #     Fu,
@@ -1355,14 +1356,6 @@ pub struct Tile34;
 #[derive_const(Clone)]
 pub struct Tile37;
 
-pub const ADD1<const N: usize>: usize = N + 1;
-pub const SUB1<const N: usize>: usize = N - 1;
-pub const SUB2<const N: usize>: usize = core::gca!(SUB1::<core::gca!(SUB1::<N>)>);
-pub const SUB3<const N: usize>: usize = core::gca!(SUB1::<core::gca!(SUB1::<core::gca!(SUB1::<N>)>)>);
-pub const SUB4<const N: usize>: usize = N - 4;
-pub const NON_ZERO<const N: usize>: bool = N != 0;
-pub const COMPLETE_HAND_TILES<const NM: usize>: usize = NM * 3 + 2;
-
 // TODO(rustup): Replace this with `uN::extract_bits` if it starts generating as efficient code as this.
 macro_rules! make_extract_bits {
 	($(fn $name:ident ($ty:ty) { $x86_64_intrinsic:path })*) => {
@@ -1372,22 +1365,27 @@ macro_rules! make_extract_bits {
 					#[doc = concat!("Equivalent to [`", stringify!($ty), "::extract_bits`] but requires that the bits to be extracted are the `NUM_TO_EXTRACT_PER_BLOCK` contiguous bits at indices")]
 					/// `START`, `START + BLOCK_LEN`, `START + 2 * BLOCK_LEN`, ... `START + (NUM_BLOCKS - 1) * BLOCK_LEN`, and all other bits are `0`.
 					fn $name<const START: u8, const NUM_TO_EXTRACT_PER_BLOCK: u8, const BLOCK_LEN: u8, const NUM_BLOCKS: u8>(x: $ty) -> $ty {
-						const { assert!(NUM_BLOCKS == 0 || (NUM_TO_EXTRACT_PER_BLOCK > 0 && NUM_TO_EXTRACT_PER_BLOCK <= BLOCK_LEN && u32::from(START) + u32::from(NUM_BLOCKS - 1) * u32::from(BLOCK_LEN) + u32::from(NUM_TO_EXTRACT_PER_BLOCK) <= <$ty>::BITS)); }
+						const fn mask(start: u8, width: u8, repeat: u8, n: u8) -> $ty {
+							let group: $ty = if u32::from(width) >= <$ty>::BITS { <$ty>::MAX } else { (0b1 << width) - 1 };
+							let mut mask = 0;
+							let mut i = 0;
+							while i < n {
+								mask |= group << (i * repeat);
+								i += 1;
+							}
+							mask << start
+						}
+
+						const ASSERT_IS_VALID<const START: u8, const NUM_TO_EXTRACT_PER_BLOCK: u8, const BLOCK_LEN: u8, const NUM_BLOCKS: u8>: () =
+							assert!(NUM_BLOCKS == 0 || (NUM_TO_EXTRACT_PER_BLOCK > 0 && NUM_TO_EXTRACT_PER_BLOCK <= BLOCK_LEN && u32::from(START) + u32::from(NUM_BLOCKS - 1) * u32::from(BLOCK_LEN) + u32::from(NUM_TO_EXTRACT_PER_BLOCK) <= <$ty>::BITS));
+
+						() = ASSERT_IS_VALID::<START, NUM_TO_EXTRACT_PER_BLOCK, BLOCK_LEN, NUM_BLOCKS>;
 
 						if NUM_BLOCKS == 0 {
 							return x;
 						}
 
-						let mask: $ty = const {
-							let group: $ty = if u32::from(NUM_TO_EXTRACT_PER_BLOCK) >= <$ty>::BITS { <$ty>::MAX } else { (0b1 << NUM_TO_EXTRACT_PER_BLOCK) - 1 };
-							let mut mask = 0;
-							let mut i = 0;
-							while i < NUM_BLOCKS {
-								mask |= group << (i * BLOCK_LEN);
-								i += 1;
-							}
-							mask << START
-						};
+						let mask: $ty = const { mask(START, NUM_TO_EXTRACT_PER_BLOCK, BLOCK_LEN, NUM_BLOCKS) };
 
 						unsafe { $x86_64_intrinsic(x, mask) }
 					}
@@ -1404,7 +1402,7 @@ macro_rules! make_extract_bits {
 						// so that it merges into the previous group. This results in groups of `2 * w * NUM_TO_EXTRACT_PER_BLOCK` contiguous bits spaced `2 * w * BLOCK_LEN` bits apart.
 						// Then double `w` for the next step.
 						//
-						// If `BLOCK_LEN >= 2 * NUM_TO_EXTRACT_PER_BLOCK`, that means a block of `BLOCK_LEN` bits extracts fewer or same number of bits (`NUM_TO_EXTRACT_PER_BLOCK`) than not (`BLOCK_LEN - NUM_TO_EXTRACT_PER_BLOCK`).
+						// If `2 * NUM_TO_EXTRACT_PER_BLOCK <= BLOCK_LEN`, that means a block of `BLOCK_LEN` bits extracts fewer or same number of bits (`NUM_TO_EXTRACT_PER_BLOCK`) than not (`BLOCK_LEN - NUM_TO_EXTRACT_PER_BLOCK`).
 						// This means the merge process can just shift `x` down, `|` the shifted `x` with the unshifted `x`, and apply a mask of `2 * NUM_TO_EXTRACT_PER_BLOCK` groups to retain the merged groups.
 						// The `|` is sure to operate on set bits in one operand and zero bits in the other so there will never be any interaction between set bits in both operands.
 						//
@@ -1414,7 +1412,7 @@ macro_rules! make_extract_bits {
 						//                           x | (x >> 2) = 0b00a_0ab_0bc_0cd
 						//     (x | (x >> 2)) & 0b000_011_000_011 = 0b000_0ab_000_0cd
 						//
-						// But if `BLOCK_LEN < 2 * NUM_TO_EXTRACT_PER_BLOCK`, that means the `|` would end up merging some set bits from both operands, which would produce garbage.
+						// But if `2 * NUM_TO_EXTRACT_PER_BLOCK > BLOCK_LEN`, that means the `|` would end up merging some set bits from both operands, which would produce garbage.
 						// In this case we need to first mask the inputs to retain only the shifted bits in the shifted `x` and the unshifted bits in the unshifted `x`.
 						//
 						//    START = 0, NUM_TO_EXTRACT_PER_BLOCK = 2, BLOCK_LEN = 3, NUM_BLOCKS = 4
@@ -1422,10 +1420,10 @@ macro_rules! make_extract_bits {
 						//                         masked_shifted = (x & !0b000_011_000_011) >> 1 = 0b00a_b00_00e_f00
 						//                       masked_unshifted = x & 0b000_011_000_011         = 0b000_0cd_000_0gh
 						//      masked_shifted | masked_unshifted = 0b00a_bcd_00e_fgh
-						//
-						// The second approach works for the first case too, but the first approach generates smaller code for the first case, so it is better to use the first approach when possible.
 
-						const MASK_BEFORE_SHIFTING<const NUM_TO_EXTRACT_PER_BLOCK: u8, const BLOCK_LEN: u8>: bool = BLOCK_LEN < 2 * NUM_TO_EXTRACT_PER_BLOCK;
+						const MAX_STEPS: usize = <$ty>::BITS.ilog2() as usize;
+
+						const MASK_BEFORE_SHIFTING<const NUM_TO_EXTRACT_PER_BLOCK: u8, const BLOCK_LEN: u8>: bool = 2 * NUM_TO_EXTRACT_PER_BLOCK > BLOCK_LEN;
 
 						const NUM_STEPS<const NUM_TO_EXTRACT_PER_BLOCK: u8, const BLOCK_LEN: u8, const NUM_BLOCKS: u8>: usize =
 							if BLOCK_LEN > NUM_TO_EXTRACT_PER_BLOCK {
@@ -1435,7 +1433,7 @@ macro_rules! make_extract_bits {
 								0
 							};
 
-						const MASKS<const NUM_TO_EXTRACT_PER_BLOCK: u8, const BLOCK_LEN: u8, const NUM_BLOCKS: u8>: [$ty; core::gca!(NUM_STEPS::<NUM_TO_EXTRACT_PER_BLOCK, BLOCK_LEN, NUM_BLOCKS>)] = {
+						const MASKS<const NUM_TO_EXTRACT_PER_BLOCK: u8, const BLOCK_LEN: u8, const NUM_BLOCKS: u8>: [$ty; MAX_STEPS] = {
 							let mut masks = [0; _];
 							let mut i = 0;
 							while i < NUM_STEPS::<NUM_TO_EXTRACT_PER_BLOCK, BLOCK_LEN, NUM_BLOCKS> {
@@ -1453,7 +1451,10 @@ macro_rules! make_extract_bits {
 							masks
 						};
 
-						const { assert!(NUM_BLOCKS == 0 || (NUM_TO_EXTRACT_PER_BLOCK > 0 && NUM_TO_EXTRACT_PER_BLOCK <= BLOCK_LEN && u32::from(START) + u32::from(NUM_BLOCKS - 1) * u32::from(BLOCK_LEN) + u32::from(NUM_TO_EXTRACT_PER_BLOCK) <= <$ty>::BITS)); }
+						const ASSERT_IS_VALID<const START: u8, const NUM_TO_EXTRACT_PER_BLOCK: u8, const BLOCK_LEN: u8, const NUM_BLOCKS: u8>: () =
+							assert!(NUM_BLOCKS == 0 || (NUM_TO_EXTRACT_PER_BLOCK > 0 && NUM_TO_EXTRACT_PER_BLOCK <= BLOCK_LEN && u32::from(START) + u32::from(NUM_BLOCKS - 1) * u32::from(BLOCK_LEN) + u32::from(NUM_TO_EXTRACT_PER_BLOCK) <= <$ty>::BITS));
+
+						() = ASSERT_IS_VALID::<START, NUM_TO_EXTRACT_PER_BLOCK, BLOCK_LEN, NUM_BLOCKS>;
 
 						if NUM_BLOCKS == 0 {
 							return x;
@@ -1488,8 +1489,8 @@ make_extract_bits! {
 	fn extract_bits64(u64) { core::arch::x86_64::_pext_u64 }
 }
 
-fn append<T, const N: usize>(arr: [T; N], element: T) -> [T; core::gca!(ADD1::<N>)] {
-	let mut result = [const { core::mem::MaybeUninit::uninit() }; core::gca!(ADD1::<N>)];
+fn append<T, const N: usize>(arr: [T; N], element: T) -> [T; N + 1] {
+	let mut result = [const { core::mem::MaybeUninit::uninit() }; N + 1];
 	// SAFETY: N + 1 > N and `[T; _]` has the same alignment as `T`.
 	unsafe { <*mut core::mem::MaybeUninit<T>>::cast::<[T; N]>(result.as_mut_ptr()).write(arr); }
 	result[N].write(element);
